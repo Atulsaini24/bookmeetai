@@ -1,6 +1,6 @@
 import {z} from "zod";
 import { db } from "@/db";
-import {eq} from "drizzle-orm"
+import {eq, getTableColumns, sql} from "drizzle-orm"
 
 import { agents } from "@/db/schema";
 import { createTRPCRouter, baseProcedure, protectedProcedure } from "@/trpc/init";
@@ -8,10 +8,15 @@ import { createTRPCRouter, baseProcedure, protectedProcedure } from "@/trpc/init
 import { agentsInsertSchema } from "../schemas";
 
 export const agentsRouter = createTRPCRouter({
-    //TOD: Change `getone` to use `protectedProcedure`
-    getOne: protectedProcedure.input(z.object({id: z.string()})).query(async ({input}) => {
+    getOne: protectedProcedure
+    .input(z.object({id: z.string()}))
+    .query(async ({input}) => {
         const [existingAgent] = await db
-        .select()
+        .select({
+            //TODO : Change to actual count
+            meetingCount: sql<number>`5`,
+            ...getTableColumns(agents),
+    })
         .from(agents)
         .where(eq(agents.id, input.id))
 
