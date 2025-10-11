@@ -9,6 +9,7 @@ import {useState} from "react"
 import { useAgentsFilters } from "../../hooks/use-agents-filter";
 import { AgentsSearchFilter } from "./agent-search-filter";
 import { DEFAULT_PAGE } from "@/constants";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
 export const AgentsListHeader = () => {
     const [filters, setFilters] = useAgentsFilters();
@@ -34,6 +35,7 @@ export const AgentsListHeader = () => {
                             New Agent
                     </Button>
                 </div>
+                <ScrollArea>
                 <div className="flex items-center gap-x-2 p-1">
                     <AgentsSearchFilter />
                     {isAnyFilterModified && (
@@ -43,6 +45,8 @@ export const AgentsListHeader = () => {
                         </Button>
                     )}
                 </div>
+                <ScrollBar orientation="horizontal" />
+                </ScrollArea>
             </div>
         </>
     )
