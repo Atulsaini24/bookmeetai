@@ -25,15 +25,15 @@ export const meetingsRouter = createTRPCRouter({
         ]);
 
         const expirationTime = Math.floor(Date.now()/1000) + 3600; //1 hour
-        const issueAt = Math.floor(Date.now()/1000) - 60;
+        //const issueAt = Math.floor(Date.now()/1000) - 60;
 
-        const token = streamVideo.generateUserToken({
+        const aiToken = streamVideo.generateUserToken({
             user_id: ctx.auth.user.id,
             exp: expirationTime,
-            validity_in_seconds: issueAt,
+            // validity_in_seconds: issueAt,
         });
 
-        return token;
+        return aiToken;
     }),
     remove: protectedProcedure
         .input(z.object({id: z.string() }))
