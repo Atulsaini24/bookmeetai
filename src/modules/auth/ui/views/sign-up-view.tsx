@@ -8,6 +8,7 @@ import Link from "next/link";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {FaGithub, FaGoogle} from "react-icons/fa";
+import Image from "next/image";
  
 import {Input} from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
@@ -102,7 +103,7 @@ export const SignUpView = () => {
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="p-6 md:p-8">
                             <div className="flex flex-col gap-y-6">
-                                <div className="flex flex-col items-center test-center">
+                                <div className="flex flex-col items-center text-center">
                                     <h1 className="text-2xl font-bold">
                                         Let&apos;s get started
                                     </h1>
@@ -233,8 +234,8 @@ export const SignUpView = () => {
                         </form>
                     </Form>
 
-                    <div className="bg-radial from-sidebar-accent to-sidebar relative hideen md:flex flex-col gap-y-4 items-center justify-center">
-                        <img src="/logo.svg" alt="Image" className="h-[92px] w-[92px]"/>
+                    <div className="bg-radial from-sidebar-accent to-sidebar relative hidden md:flex flex-col gap-y-4 items-center justify-center">
+                        <Image src="/logo.svg" alt="Image" width={92} height={92} className="h-[92px] w-[92px]"/>
                         <p className="text-2xl font-semibold text-white">
                             MeetBook.AI
                         </p>
@@ -248,7 +249,4 @@ export const SignUpView = () => {
         </div>
     );
 };
-function refine(arg0: (data: any) => boolean, arg1: { message: string; path: string[]; }) {
-    throw new Error("Function not implemented.");
-}
 

@@ -34,8 +34,6 @@ const Page = async ({params}: Props) => {
         trpc.meetings.getOne.queryOptions({id: meetingId})
     );
 
-    //TODO: Prefetch `meeting.getTransript`
-
     return (
         <HydrationBoundary state={dehydrate(queryClient)}>
             <Suspense fallback={<MeetingIdViewLoading />}>

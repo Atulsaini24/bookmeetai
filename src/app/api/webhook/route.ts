@@ -1,3 +1,5 @@
+export const runtime = "nodejs";
+
 import OpenAI from "openai"
 
 import {and, eq, not} from "drizzle-orm"
@@ -267,5 +269,3 @@ export async function POST(req: NextRequest){
 
     return NextResponse.json({status: "ok"});
 }
-
-console.log("OPENAI KEY:", process.env.OPENAI_API_KEY);
