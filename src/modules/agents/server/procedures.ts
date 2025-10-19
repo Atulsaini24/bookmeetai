@@ -3,7 +3,7 @@ import { db } from "@/db";
 import {and, desc, eq, getTableColumns, ilike, sql} from "drizzle-orm"
 
 import { agents } from "@/db/schema";
-import { createTRPCRouter, baseProcedure, protectedProcedure } from "@/trpc/init";
+import { createTRPCRouter, protectedProcedure, premiumProcedure } from "@/trpc/init";
 
 import { agentsInsertSchema, agentsUpdateSchema } from "../schemas";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE } from "@/constants";
@@ -129,7 +129,7 @@ export const agentsRouter = createTRPCRouter({
             totalPages,
         };
     }),
-    create: protectedProcedure
+    create: premiumProcedure("agents")
     .input(agentsInsertSchema)
     .mutation(async({input,ctx})=> {
         const [createAgent] = await db
