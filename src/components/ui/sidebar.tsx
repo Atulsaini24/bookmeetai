@@ -24,6 +24,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { Home, Calendar, Users, Settings } from 'lucide-react';
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -40,6 +41,30 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
+}
+
+export default function sidebar() {
+  return (
+    <aside className="bg-primary h-screen w-64 flex flex-col text-white fixed left-0 top-0">
+      <div className="text-2xl font-display py-6 px-4">UniqueMeetAI</div>
+      <nav className="flex-1">
+        <ul className="space-y-2">
+          <li className="px-4 py-2 hover:bg-accent rounded cursor-pointer flex items-center gap-2">
+            <Home className="inline w-5" /> Dashboard
+          </li>
+          <li className="px-4 py-2 hover:bg-accent rounded cursor-pointer flex items-center gap-2">
+            <Calendar className="inline w-5" /> Meetings
+          </li>
+          <li className="px-4 py-2 hover:bg-accent rounded cursor-pointer flex items-center gap-2">
+            <Users className="inline w-5" /> Agents
+          </li>
+          <li className="px-4 py-2 hover:bg-accent rounded cursor-pointer flex items-center gap-2">
+            <Settings className="inline w-5" /> Settings
+          </li>
+        </ul>
+      </nav>
+    </aside>
+  );
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)

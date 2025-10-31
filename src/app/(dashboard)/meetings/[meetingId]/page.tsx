@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { InviteGuestButton } from "@/components/InviteGuestButton";
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";

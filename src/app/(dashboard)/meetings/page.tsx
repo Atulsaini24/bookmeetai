@@ -3,6 +3,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { SearchParams } from "nuqs/server";
 import { ErrorBoundary } from "react-error-boundary";
+import { InviteGuestButton } from "@/components/InviteGuestButton";
 
 import { 
     MeetingsView,

@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { InviteGuestButton } from "@/components/InviteGuestButton";
 
 import { headers } from "next/headers";
 import { getQueryClient, trpc } from "@/trpc/server";
