@@ -79,7 +79,9 @@ const Layout = ({ children }: Props) => {
           {/* Page Content with Transition */}
           <AnimatePresence mode="wait">
             <motion.div
-              key={typeof window !== "undefined" ? window.location.pathname : ""}
+              key={
+                typeof window !== "undefined" ? window.location.pathname : ""
+              }
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}

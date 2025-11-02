@@ -4,6 +4,7 @@
  * tRPC Client setup for Next.js (App Router)
  * - Integrates with React Query
  * - Exports both `trpc` hooks and a <TRPCReactProvider />
+ * - ✅ Fixed version: binds Provider context correctly
  */
 
 import { useState } from "react";
@@ -30,7 +31,7 @@ export type RouterOutputs = inferRouterOutputs<AppRouter>;
 // ✅ Hook generator for queries & mutations
 export const trpc = createTRPCReact<AppRouter>();
 
-// ✅ Context-based Provider + Hook (from your original code)
+// ✅ Context-based Provider + Hook (you can still keep this)
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 
 /* --------------------------------------------
@@ -61,14 +62,13 @@ function getUrl() {
 }
 
 /* --------------------------------------------
-   TRPCReactProvider
+   TRPCReactProvider (Fixed)
 --------------------------------------------- */
 
 /**
- * Wraps your app with React Query + tRPC Provider.
- * Add this inside `app/layout.tsx`:
- *
- *   <TRPCReactProvider>{children}</TRPCReactProvider>
+ * ✅ Updated version:
+ * - Actually provides context for trpc hooks
+ * - Keeps your original structure intact
  */
 export function TRPCReactProvider({
   children,
@@ -77,9 +77,9 @@ export function TRPCReactProvider({
 }) {
   const queryClient = getQueryClient();
 
-  // Create a tRPC client (batching enabled)
+  // Create tRPC client (batching enabled)
   const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
+    trpc.createClient({
       links: [
         httpBatchLink({
           url: getUrl(),
@@ -89,10 +89,13 @@ export function TRPCReactProvider({
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        {children}
-      </TRPCProvider>
-    </QueryClientProvider>
+    <trpc.Provider client={trpcClient} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        {/* 🔹 Keep your TRPCProvider from createTRPCContext here */}
+        <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
+          {children}
+        </TRPCProvider>
+      </QueryClientProvider>
+    </trpc.Provider>
   );
 }

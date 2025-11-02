@@ -11,25 +11,50 @@ import {
   StarIcon,
   Menu,
   X,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DashboardUserButton } from "./dashboard-user-button";
 import { DashboardTrial } from "./dashboard-trial";
+import { trpc } from "@/trpc/client";
 
+/* ======================================================================================
+ * Sidebar Items
+ * ==================================================================================== */
 const navItems = [
-  { label: "Meetings", icon: VideoIcon, href: "/meetings", color: "from-cyan-400 to-blue-500" },
-  { label: "Agents", icon: BotIcon, href: "/agents", color: "from-purple-400 to-pink-500" },
+  {
+    label: "Meetings",
+    icon: VideoIcon,
+    href: "/meetings",
+    color: "from-cyan-400 to-blue-500",
+  },
+  {
+    label: "Agents",
+    icon: BotIcon,
+    href: "/agents",
+    color: "from-purple-400 to-pink-500",
+  },
 ];
 
 const secondaryItems = [
-  { label: "Upgrade", icon: StarIcon, href: "/upgrade", color: "from-amber-400 to-orange-500" },
+  {
+    label: "Upgrade",
+    icon: StarIcon,
+    href: "/upgrade",
+    color: "from-amber-400 to-orange-500",
+  },
 ];
 
+/* ======================================================================================
+ * Sidebar Component
+ * ==================================================================================== */
 export const DashboardSidebar = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [ripple, setRipple] = useState<{ x: number; y: number; key: number }[]>([]);
+  const [ripple, setRipple] = useState<{ x: number; y: number; key: number }[]>(
+    []
+  );
 
   const handleRipple = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -60,7 +85,7 @@ export const DashboardSidebar = () => {
         <div className="absolute bottom-0 right-0 w-[300px] h-[300px] rounded-full bg-purple-600/20 blur-3xl animate-pulse" />
       </div>
 
-      {/* Logo */}
+      {/* Logo Section */}
       <div className="relative z-10 flex items-center justify-between px-4 py-5">
         <motion.div
           whileHover={{ scale: 1.05 }}
@@ -81,7 +106,7 @@ export const DashboardSidebar = () => {
         </button>
       </div>
 
-      {/* Navigation */}
+      {/* Navigation Links */}
       <nav className="flex-1 flex flex-col gap-2 px-3 relative z-10">
         {[...navItems, ...secondaryItems].map((item) => {
           const active = pathname === item.href;
@@ -127,6 +152,11 @@ export const DashboardSidebar = () => {
           );
         })}
       </nav>
+
+      {/* ---------- 👥 Multi-User Meeting Button ---------- */}
+      <div className="px-4 mb-3 relative z-10">
+        <MultiUserMeetingButton collapsed={collapsed} />
+      </div>
 
       {/* Footer */}
       <motion.div
@@ -194,3 +224,54 @@ export const DashboardSidebar = () => {
     </>
   );
 };
+
+/* ======================================================================================
+ * 👥 Multi-User Meeting Button Component
+ * ==================================================================================== */
+function MultiUserMeetingButton({ collapsed }: { collapsed: boolean }) {
+  const createMulti = trpc.meetings.createMultiUser.useMutation();
+  const [loading, setLoading] = useState(false);
+
+  const handleCreateMulti = async () => {
+    setLoading(true);
+    try {
+      const res = await createMulti.mutateAsync({ name: "Multi-User Meeting" });
+
+      if (res.shareLink) {
+        await navigator.clipboard.writeText(res.shareLink);
+        alert(`👥 Meeting link copied to clipboard:\n${res.shareLink}`);
+      }
+
+      window.location.href = `/call/${res.id}`;
+    } catch (err) {
+      console.error("❌ Failed to create multi-user meeting:", err);
+      alert("Something went wrong creating the meeting.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <motion.div
+      whileHover={{ x: 6 }}
+      className="relative overflow-hidden group flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer transition-all duration-300 hover:bg-white/10 text-gray-300"
+      onClick={handleCreateMulti}
+    >
+      <div className="p-2 rounded-md bg-gradient-to-r from-green-400 to-emerald-500 text-white shadow-md">
+        <Users className="w-5 h-5" />
+      </div>
+
+      {!collapsed && (
+        <span className="text-sm font-medium">
+          {loading ? "Creating..." : "Multi-User Meeting"}
+        </span>
+      )}
+
+      {collapsed && (
+        <span className="absolute left-14 opacity-0 group-hover:opacity-100 bg-black/80 text-white text-xs rounded-md px-2 py-1 shadow-lg transition-all duration-300">
+          {loading ? "Creating..." : "Multi-User Meeting"}
+        </span>
+      )}
+    </motion.div>
+  );
+}

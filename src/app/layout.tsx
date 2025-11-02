@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { NuqsAdapter } from "nuqs/adapters/next";
 import { ThemeProvider } from "next-themes";
-
 import { Toaster } from "@/components/ui/sonner";
 import { TRPCReactProvider } from "@/trpc/client";
+import { NuqsAdapter } from "nuqs/adapters/next";
 
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-});
+const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "MeetBook.AI",
@@ -19,14 +16,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${inter.className} antialiased`}>
-        <NuqsAdapter>
-          <TRPCReactProvider>
+        {/* ✅ Wrap entire app inside TRPCReactProvider */}
+        <TRPCReactProvider>
+          {/* Optional adapter for query syncing */}
+          <NuqsAdapter>
+            {/* Theme + Toasts */}
             <ThemeProvider
               attribute="class"
               defaultTheme="light"
@@ -36,8 +36,8 @@ export default function RootLayout({
               <Toaster />
               {children}
             </ThemeProvider>
-          </TRPCReactProvider>
-        </NuqsAdapter>
+          </NuqsAdapter>
+        </TRPCReactProvider>
       </body>
     </html>
   );

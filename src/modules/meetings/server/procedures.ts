@@ -11,10 +11,11 @@ import {
   ilike,
   inArray,
   sql,
+  isNotNull, // ✅ correct Drizzle helper
 } from "drizzle-orm";
 
 import { db } from "@/db";
-import { agents, meetings, user } from "@/db/schema";
+import { agents, meetings, meetingParticipants, user } from "@/db/schema";
 import {
   createTRPCRouter,
   premiumProcedure,
@@ -36,7 +37,7 @@ import { meetingsInsertSchema, meetingsUpdateSchema } from "../schemas";
  * Helpers
  * ==================================================================================== */
 
-/** Ensure a person (host/agent/guest) exists in Stream Video + Stream Chat. */
+/** Ensure user exists in Stream Video + Chat */
 async function upsertIntoStream(opts: {
   id: string;
   name: string;
@@ -52,26 +53,11 @@ async function upsertIntoStream(opts: {
       variant: "initials",
     });
 
-  // Video
-  await streamVideo.upsertUsers([
-    {
-      id,
-      name,
-      role,
-      image: safeImage,
-    },
-  ]);
-
-  // Chat
-  await streamChat.upsertUser({
-    id,
-    name,
-    role,
-    image: safeImage,
-  });
+  await streamVideo.upsertUsers([{ id, name, role, image: safeImage }]);
+  await streamChat.upsertUser({ id, name, role, image: safeImage });
 }
 
-/** Fetch JSONL transcript and decorate each row with a display `user`. */
+/** Decorate transcript with speaker info */
 async function fetchAndHydrateTranscriptWithSpeakers(transcriptUrl?: string) {
   type Hydrated = StreamTranscriptItem & {
     user: { name: string; image: string };
@@ -143,7 +129,6 @@ async function fetchAndHydrateTranscriptWithSpeakers(transcriptUrl?: string) {
 export const meetingsRouter = createTRPCRouter({
   /* ------------------------------ Tokens & Identity ------------------------------ */
 
-  // Chat token for authenticated user (host)
   generateChatToken: protectedProcedure.mutation(async ({ ctx }) => {
     await upsertIntoStream({
       id: ctx.auth.user.id,
@@ -154,7 +139,6 @@ export const meetingsRouter = createTRPCRouter({
     return streamChat.createToken(ctx.auth.user.id);
   }),
 
-  // Video token for authenticated user (host)
   generateToken: protectedProcedure.mutation(async ({ ctx }) => {
     await upsertIntoStream({
       id: ctx.auth.user.id,
@@ -167,11 +151,10 @@ export const meetingsRouter = createTRPCRouter({
     return streamVideo.generateUserToken({
       user_id: ctx.auth.user.id,
       iat: now,
-      exp: now + 3600, // 1h
+      exp: now + 3600,
     });
   }),
 
-  // NEW: Generate tokens for a one-click guest (no DB write required)
   generateGuestTokens: protectedProcedure
     .input(
       z.object({
@@ -209,11 +192,16 @@ export const meetingsRouter = createTRPCRouter({
       const [existingMeeting] = await db
         .select()
         .from(meetings)
-        .where(and(eq(meetings.id, input.id), eq(meetings.userId, ctx.auth.user.id)));
+        .where(
+          and(eq(meetings.id, input.id), eq(meetings.userId, ctx.auth.user.id)),
+        )
+        .limit(1);
 
-      if (!existingMeeting) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
-      }
+      if (!existingMeeting)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        });
 
       return await fetchAndHydrateTranscriptWithSpeakers(
         existingMeeting.transcriptUrl ?? undefined,
@@ -230,9 +218,11 @@ export const meetingsRouter = createTRPCRouter({
         .where(and(eq(meetings.id, input.id), eq(meetings.userId, ctx.auth.user.id)))
         .returning();
 
-      if (!removed) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
-      }
+      if (!removed)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        });
       return removed;
     }),
 
@@ -245,11 +235,15 @@ export const meetingsRouter = createTRPCRouter({
         .where(and(eq(meetings.id, input.id), eq(meetings.userId, ctx.auth.user.id)))
         .returning();
 
-      if (!updated) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
-      }
+      if (!updated)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        });
       return updated;
     }),
+
+  /* --------------------------------- SINGLE-USER -------------------------------- */
 
   create: premiumProcedure("meetings")
     .input(meetingsInsertSchema)
@@ -262,7 +256,6 @@ export const meetingsRouter = createTRPCRouter({
         })
         .returning();
 
-      // Create Stream call w/ recording + transcription auto-on
       const call = streamVideo.video.call("default", created.id);
       await call.create({
         data: {
@@ -285,15 +278,14 @@ export const meetingsRouter = createTRPCRouter({
         },
       });
 
-      // Ensure agent exists in Stream (so AI can join)
       const [agentRow] = await db
         .select()
         .from(agents)
-        .where(eq(agents.id, created.agentId));
+        .where(eq(agents.id, created.agentId!))
+        .limit(1);
 
-      if (!agentRow) {
+      if (!agentRow)
         throw new TRPCError({ code: "NOT_FOUND", message: "Agent not found" });
-      }
 
       await upsertIntoStream({
         id: agentRow.id,
@@ -305,7 +297,6 @@ export const meetingsRouter = createTRPCRouter({
         }),
       });
 
-      // Ensure host is present too
       await upsertIntoStream({
         id: ctx.auth.user.id,
         name: ctx.auth.user.name,
@@ -315,6 +306,8 @@ export const meetingsRouter = createTRPCRouter({
 
       return created;
     }),
+
+  /* ------------------------------- SINGLE FETCH ------------------------------- */
 
   getOne: protectedProcedure
     .input(z.object({ id: z.string() }))
@@ -328,12 +321,16 @@ export const meetingsRouter = createTRPCRouter({
           ),
         })
         .from(meetings)
-        .innerJoin(agents, eq(meetings.agentId, agents.id))
-        .where(and(eq(meetings.id, input.id), eq(meetings.userId, ctx.auth.user.id)));
+        .leftJoin(
+          agents,
+          and(isNotNull(meetings.agentId), eq(meetings.agentId, agents.id)),
+        )
+        .where(eq(meetings.id, input.id))
 
-      if (!row) {
+        .limit(1);
+
+      if (!row)
         throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
-      }
 
       const transcript = await fetchAndHydrateTranscriptWithSpeakers(
         row.transcriptUrl ?? undefined,
@@ -341,6 +338,8 @@ export const meetingsRouter = createTRPCRouter({
 
       return { ...row, transcript };
     }),
+
+  /* ------------------------------- MULTI FETCH ------------------------------- */
 
   getMany: protectedProcedure
     .input(
@@ -367,6 +366,13 @@ export const meetingsRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const { search, page, pageSize, status, agentId } = input;
 
+      const filters = and(
+        eq(meetings.userId, ctx.auth.user.id),
+        search ? ilike(meetings.name, `%${search}%`) : undefined,
+        status ? eq(meetings.status, status) : undefined,
+        agentId ? eq(meetings.agentId, agentId) : undefined,
+      );
+
       const data = await db
         .select({
           ...getTableColumns(meetings),
@@ -376,15 +382,11 @@ export const meetingsRouter = createTRPCRouter({
           ),
         })
         .from(meetings)
-        .innerJoin(agents, eq(meetings.agentId, agents.id))
-        .where(
-          and(
-            eq(meetings.userId, ctx.auth.user.id),
-            search ? ilike(meetings.name, `%${search}%`) : undefined,
-            status ? eq(meetings.status, status) : undefined,
-            agentId ? eq(meetings.agentId, agentId) : undefined,
-          ),
+        .leftJoin(
+          agents,
+          and(isNotNull(meetings.agentId), eq(meetings.agentId, agents.id)),
         )
+        .where(filters)
         .orderBy(desc(meetings.createdAt), desc(meetings.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize);
@@ -392,20 +394,158 @@ export const meetingsRouter = createTRPCRouter({
       const [total] = await db
         .select({ count: count() })
         .from(meetings)
-        .innerJoin(agents, eq(meetings.agentId, agents.id))
-        .where(
-          and(
-            eq(meetings.userId, ctx.auth.user.id),
-            search ? ilike(meetings.name, `%${search}%`) : undefined,
-            status ? eq(meetings.status, status) : undefined,
-            agentId ? eq(meetings.agentId, agentId) : undefined,
-          ),
-        );
+        .leftJoin(
+          agents,
+          and(isNotNull(meetings.agentId), eq(meetings.agentId, agents.id)),
+        )
+        .where(filters);
 
       return {
         items: data,
         total: total.count,
         totalPages: Math.ceil(total.count / pageSize),
       };
+    }),
+
+  /* ------------------------------- MULTI-USER ------------------------------- */
+
+ createMultiUser: protectedProcedure
+  .input(z.object({ name: z.string().default("New Multi-User Meeting") }))
+  .mutation(async ({ ctx, input }) => {
+    try {
+      const meetingId = nanoid();
+      const SILENT_AGENT_ID = "silent-ai-agent";
+
+      // 🟢 Step 1: Ensure silent agent exists
+      const [existingAgent] = await db
+        .select()
+        .from(agents)
+        .where(eq(agents.id, SILENT_AGENT_ID))
+        .limit(1);
+
+      if (!existingAgent) {
+        await db.insert(agents).values({
+          id: SILENT_AGENT_ID,
+          name: "Silent AI Observer",
+          userId: ctx.auth.user.id, // or 'system' if you prefer
+          instructions: "Silent AI observer agent (does not speak).",
+        });
+        console.log("✅ Created silent AI agent");
+      }
+
+      // 🟢 Step 2: Create meeting
+      const [created] = await db
+        .insert(meetings)
+        .values({
+          id: meetingId,
+          name: input.name,
+          userId: ctx.auth.user.id,
+          meetingType: "multi",
+          agentId: SILENT_AGENT_ID, // guaranteed to exist now ✅
+        })
+        .returning();
+
+      // 🟢 Step 3: Create Stream call
+// ✅ Step 3: Create Stream call
+// ✅ Step 3: Create Stream call
+const call = streamVideo.video.call("default", meetingId);
+await call.create({
+  data: {
+    created_by_id: ctx.auth.user.id,
+    custom: { meetingId, meetingName: input.name },
+    settings_override: {
+      recording: {
+        mode: "auto-on", // ✅ recording enabled
+        quality: "720p", // ✅ specify video quality
+      },
+      transcription: {
+        language: "en",
+        mode: "auto-on",
+        closed_caption_mode: "auto-on",
+      },
+    },
+  },
+});
+
+
+
+      // 🟢 Step 4: Add host as participant
+      await db.insert(meetingParticipants).values({
+        id: nanoid(),
+        meetingId,
+        userId: ctx.auth.user.id,
+        role: "host",
+      });
+
+      // 🟢 Step 5: Generate share link
+      const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+      const shareLink = `${baseUrl}/call/${meetingId}`;
+
+      return { ...created, shareLink };
+    } catch (err: any) {
+      console.error("❌ Error creating multi-user meeting:", err);
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: err.message || "Failed to create multi-user meeting",
+      });
+    }
+  }),
+
+
+
+  joinMultiUser: protectedProcedure
+    .input(z.object({ meetingId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.auth.user.id;
+      const meetingId = input.meetingId;
+
+      const [existingMeeting] = await db
+        .select()
+        .from(meetings)
+        .where(eq(meetings.id, meetingId))
+        .limit(1);
+
+      if (!existingMeeting)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Meeting not found" });
+
+      if (existingMeeting.meetingType !== "multi")
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Not a multi-user meeting",
+        });
+
+      const [existingParticipant] = await db
+        .select()
+        .from(meetingParticipants)
+        .where(
+          and(
+            eq(meetingParticipants.meetingId, meetingId),
+            eq(meetingParticipants.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!existingParticipant) {
+        await db.insert(meetingParticipants).values({
+          id: nanoid(),
+          meetingId,
+          userId,
+          role: "participant",
+        });
+      }
+
+      return { success: true, meetingId };
+    }),
+
+  getMultiParticipants: protectedProcedure
+    .input(z.object({ meetingId: z.string() }))
+    .query(async ({ input }) => {
+      const participants = await db
+        .select()
+        .from(meetingParticipants)
+        .where(eq(meetingParticipants.meetingId, input.meetingId));
+
+      return participants;
     }),
 });

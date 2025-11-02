@@ -1,8 +1,9 @@
 import { nanoid } from "nanoid";
 import { pgTable, text, timestamp, boolean, pgEnum } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 
 // =========================
-// Users & Auth Tables
+// USERS & AUTH
 // =========================
 
 export const user = pgTable("user", {
@@ -62,13 +63,11 @@ export const verification = pgTable("verification", {
 });
 
 // =========================
-// AI Agents
+// AI AGENTS
 // =========================
 
 export const agents = pgTable("agents", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => nanoid()),
+  id: text("id").primaryKey().$defaultFn(() => nanoid()),
   name: text("name").notNull(),
   userId: text("userId")
     .notNull()
@@ -79,7 +78,7 @@ export const agents = pgTable("agents", {
 });
 
 // =========================
-// Meetings
+// MEETINGS
 // =========================
 
 export const meetingStatus = pgEnum("meeting_status", [
@@ -90,23 +89,24 @@ export const meetingStatus = pgEnum("meeting_status", [
   "cancelled",
 ]);
 
-// NEW: solo (AI only) vs multi (multi-user)
+// "solo" = AI meeting | "multi" = multi-user meeting
 export const meetingType = pgEnum("meeting_type", ["solo", "multi"]);
 
 export const meetings = pgTable("meetings", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => nanoid()),
+  id: text("id").primaryKey().$defaultFn(() => nanoid()),
   name: text("name").notNull(),
   userId: text("userId")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+
+  // ✅ FIXED: make agentId optional (nullable)
+  // allows multi-user meetings without AI agents
   agentId: text("agent_id")
-    .notNull()
-    .references(() => agents.id, { onDelete: "cascade" }),
+    .references(() => agents.id, { onDelete: "set null" })
+    .$type<string | null>(),
 
   status: meetingStatus("status").notNull().default("upcoming"),
-  meetingType: meetingType("meeting_type").notNull().default("solo"), // 🆕
+  meetingType: meetingType("meeting_type").notNull().default("solo"),
 
   startedAt: timestamp("started_at"),
   endedAt: timestamp("ended_at"),
@@ -118,23 +118,47 @@ export const meetings = pgTable("meetings", {
 });
 
 // =========================
-// Meeting Participants (for multi-user)
+// MEETING PARTICIPANTS (Multi-user support)
 // =========================
 
 export const meetingParticipants = pgTable("meeting_participants", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => nanoid()),
-
+  id: text("id").primaryKey().$defaultFn(() => nanoid()),
   meetingId: text("meeting_id")
     .notNull()
     .references(() => meetings.id, { onDelete: "cascade" }),
-
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
-
   role: text("role").notNull().default("participant"), // "host" | "participant"
-
   joinedAt: timestamp("joined_at").defaultNow(),
 });
+
+// =========================
+// RELATIONS (Drizzle)
+// =========================
+
+export const meetingsRelations = relations(meetings, ({ many, one }) => ({
+  participants: many(meetingParticipants),
+  agent: one(agents, {
+    fields: [meetings.agentId],
+    references: [agents.id],
+  }),
+  user: one(user, {
+    fields: [meetings.userId],
+    references: [user.id],
+  }),
+}));
+
+export const meetingParticipantsRelations = relations(
+  meetingParticipants,
+  ({ one }) => ({
+    meeting: one(meetings, {
+      fields: [meetingParticipants.meetingId],
+      references: [meetings.id],
+    }),
+    user: one(user, {
+      fields: [meetingParticipants.userId],
+      references: [user.id],
+    }),
+  }),
+);
